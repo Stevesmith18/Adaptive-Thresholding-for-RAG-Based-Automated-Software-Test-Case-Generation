@@ -1,63 +1,75 @@
-# Adaptive test case generator
+# Adaptive Test Case Generator
 
-Upload requirements (PDF, DOCX, PPTX, TXT, CSV). Open LLMs on your own computer write test cases. The app validates them with
-thresholds fitted to your document, keeps the smallest reliable set, and compares the result with fixed thresholds.
+A web app that turns a software requirement into test cases, then decides which ones to keep. Instead of a fixed similarity cut-off of 0.80, it picks the cut-off that works best on a set of labelled examples.
 
-## Set up once
+It explores an extension to the test generation method of Sisomboon, Kaewyotha and Songpan (IEEE Access, 2026).
 
-1. Install Python 3.10 or newer from python.org. On Windows, tick "Add to PATH".
-2. Install Ollama from https://ollama.com/download and open it.
-3. Windows: double-click `setup.bat`. Mac or Linux: run `./setup.sh`. It downloads about 5.4 GB of models.
+## How it works
 
-There is no API key, no account and no charge. The LLMs run on your computer.
+1. **Retrieve:** finds the most relevant notes in a small built-in knowledge base, using word-count cosine similarity.
+2. **Generate:** sends the requirement and those notes to Gemini, which returns test cases as JSON.
+3. **Calibrate:** tries cut-offs from 0.60 to 0.90 on the training examples and keeps the one with the best F1 score. A second mode also requires a minimum precision.
+4. **Filter:** shows which test cases pass the adaptive cut-off and which pass the fixed 0.80.
 
-**Already have `qwen2.5:7b` in Ollama?** Setup skips Gemma and the app uses Qwen to write the tests. It suits 16 GB of memory.
+The benchmark has 16 requirements and 78 labelled test cases, split into 8 requirements for calibration and 8 for testing. It covers boundary value analysis, equivalence partitioning, use cases and state transitions.
 
-**Slow laptop or little memory?** Use the small models instead: `ollama pull gemma3:1b` and `ollama pull llama3.2:1b`.
-Do not install the larger ones as well, because the app prefers them. Small models write weaker tests.
+## What's in the app
 
-## Start
-
-- Windows: double-click `run.bat`. Mac or Linux: `./run.sh`
-- Open http://localhost:5000
-
-Without Ollama the app uses simple offline templates. They let you try the screens. They are not LLM output.
-
-## Put it online for free
-
-With the website running, double-click `share.bat` (or run `./share.sh`). It prints a public address that ends in
-trycloudflare.com. The link is free and needs no account. It works while your computer, `run.bat` and `share.bat` stay on,
-and the address changes each time. Anyone with the link can use the site and open earlier runs.
-
-## Check it
-
-    python tests/test_app.py     # no LLM needed, replies are faked
-    python evaluate.py           # repeats the adaptive and fixed comparison
-
-## Files
-
-| File | Job |
+| Tab | What it does |
 | --- | --- |
-| `app.py` | Web server and API |
-| `core/parser.py` | Reads files and finds requirements and reference test cases |
-| `core/pipeline.py` | Requirement check, retrieval, prompts, test case checks, labels, final set |
-| `core/llm.py` | Talks to the LLMs in Ollama on this computer |
-| `core/thresholds.py` | Score distributions and adaptive thresholds |
-| `core/bench.py` | Benchmark scores and the validation prior |
-| `core/embedder.py` | all-MiniLM-L6-v2 embeddings on the CPU |
-| `core/report.py` | PDF export |
-| `evaluate.py` | Cross-validated comparison of five threshold methods, retrieval test, 95% intervals |
-| `data/benchmark.json` | 48 requirements with test cases |
+| Workbench | Generate and filter test cases for a requirement |
+| Calibration | See how each cut-off performs on the training examples |
+| Evaluation | Compare fixed, adaptive and precision-constrained cut-offs |
+| Dataset | Browse the benchmark requirements and test cases |
+| Methodology | Read the formulas behind the scores |
 
-## Limits
+## Run it
 
-- Old `.doc` and `.ppt` files must be saved as `.docx`, `.pptx` or PDF first. Scanned PDFs have no text to read.
-- One run at a time. Speed depends on your processor.
+You need [Node.js](https://nodejs.org) 22.12 or newer.
 
-## Credits
+```
+git clone https://github.com/Stevesmith18/Adaptive-Thresholding-for-RAG-Based-Automated-Software-Test-Case-Generation.git
+cd Adaptive-Thresholding-for-RAG-Based-Automated-Software-Test-Case-Generation
+npm install --legacy-peer-deps
+npm run dev
+```
 
-- Benchmark requirements come from https://github.com/wararatkku/rag-ensemble-acceptance-test-generation
-  (Kaggle, ISTQB and project data), with label fixes in EP01 and EP04 and one duplicate ID renamed.
-  It accompanies Sisomboon, Kaewyotha and Songpan, IEEE Access 14, 2026, doi 10.1109/ACCESS.2026.3667925.
-  The fixed thresholds 0.50, 0.75 and 0.85 are from that paper.
-- Embedding model: sentence-transformers/all-MiniLM-L6-v2, Apache 2.0, int8 ONNX build.
+Then open http://localhost:3000.
+
+`--legacy-peer-deps` is needed because two of the packages ask for different versions of esbuild.
+
+To generate test cases with Gemini, create a file called `.env` before you start the app:
+
+```
+GEMINI_API_KEY=your-key
+```
+
+Without a key, the app returns ready-made example test cases so you can still try every screen.
+
+## Limitations
+
+This is a prototype, and some of its numbers are simulated:
+
+- **Similarity scores for newly generated test cases** come from simple rules, not from an embedding model.
+- **The votes from Claude, GPT-4o, Gemini, Qwen and Mistral** are derived from that score. Those models are not called.
+- **The confidence intervals on the Evaluation tab** come from fixed offsets around a single result, not from repeated runs, so they are not statistical evidence.
+- **The benchmark is small**, and its similarity scores are stored in the data file.
+
+Next steps are to score test cases with real embeddings and to replace the simulated intervals with cross-validation.
+
+## Built with
+
+TypeScript, React, Express, Vite, Tailwind CSS and the Gemini API.
+
+| Path | Contents |
+| --- | --- |
+| `server.ts` | Express server and API routes |
+| `src/services/ragPipeline.ts` | Retrieval and prompts |
+| `src/services/adaptiveThreshold.ts` | Calibration and evaluation |
+| `src/services/ensembleEngine.ts` | Model weights and decision rules |
+| `src/data/benchmarkData.ts` | Knowledge base and benchmark |
+| `src/components/` | The five tabs |
+
+## Reference
+
+Sisomboon, Kaewyotha and Songpan, IEEE Access 14, 2026. doi: [10.1109/ACCESS.2026.3667925](https://doi.org/10.1109/ACCESS.2026.3667925)
